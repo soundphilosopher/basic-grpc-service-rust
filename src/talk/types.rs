@@ -19,3 +19,22 @@ impl Talk {
         (self.reply_fn)(input)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Talk;
+
+    #[test]
+    fn talk_delegates_to_reply_fn() {
+        let talk = Talk::new(|input| (input.to_uppercase(), input == "bye"));
+        assert_eq!(talk.reply("hi"), ("HI".to_string(), false));
+        assert_eq!(talk.reply("bye"), ("BYE".to_string(), true));
+    }
+
+    #[test]
+    fn talk_works_with_real_responder() {
+        let talk = Talk::new(crate::talk::reply);
+        let (_, is_goodbye) = talk.reply("goodbye");
+        assert!(is_goodbye);
+    }
+}
