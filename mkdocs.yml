@@ -1,0 +1,14 @@
+site_name: Basic gRPC Service (Rust)
+repo_url: https://github.com/soundphilosopher/basic-grpc-service-rust
+theme:
+  name: material
+  features:
+    - content.code.copy
+markdown_extensions:
+  - admonition
+  - pymdownx.highlight
+  - pymdownx.superfences
+nav:
+  - Home: index.md
+  - Testing with grpcurl: testing.md
+  - API Reference: api/index.md
