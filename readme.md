@@ -279,7 +279,7 @@ We welcome contributions! Here's how you can help:
 - [x] Implement util functions
 - [x] Add comprehensive README
 - [x] Add LICENSE file
-- [ ] Add unit tests
+- [x] Add unit tests (talk responder)
 - [x] Add integration tests (grpcurl e2e suite)
 - [x] Add mise toolchain + tasks
 - [x] Add buf lint + MkDocs documentation
