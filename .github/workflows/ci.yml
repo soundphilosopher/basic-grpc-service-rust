@@ -34,10 +34,10 @@ jobs:
       - name: Check (rustfmt, clippy, buf lint)
         run: mise run check
 
-      # The committed cert is signed by a developer's local mkcert CA, so
-      # create a CA on the runner and re-issue the cert for grpcurl to trust.
+      # certs/ is gitignored: create a CA on the runner and issue a cert
+      # for 127.0.0.1 that grpcurl trusts via -cacert.
       - name: Generate TLS certs
-        run: FORCE=1 mise run certs
+        run: mise run certs
 
       - name: Test (unit + grpcurl e2e)
         run: mise run test

@@ -10,3 +10,7 @@
 # mkdocs
 /site
 /docs/api
+
+# TLS certs are generated locally (mise run certs), never committed
+/certs/*
+!/certs/.gitkeep
