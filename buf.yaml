@@ -1,0 +1,12 @@
+version: v2
+modules:
+  - path: proto
+lint:
+  use:
+    - STANDARD
+  ignore:
+    # vendored upstream CloudEvents spec — not ours to restyle
+    - proto/io/cloudevents
+breaking:
+  use:
+    - FILE
