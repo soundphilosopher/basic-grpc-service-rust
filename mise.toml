@@ -70,7 +70,7 @@ run = "cargo build"
 
 [tasks.check]
 description = "fmt + clippy + buf lint"
-run = ["cargo fmt --check", "cargo clippy --all-targets", "buf lint"]
+run = ["cargo fmt --check", "cargo clippy --all-targets -- -D warnings", "buf lint"]
 
 [tasks.run]
 description = "Run the gRPC server on $GRPC_ADDR"

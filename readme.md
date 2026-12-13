@@ -3,7 +3,7 @@
 [![Rust](https://img.shields.io/badge/Rust-1.85+-orange.svg)](https://www.rust-lang.org/)
 [![Tonic](https://img.shields.io/badge/Tonic-0.14.0-blue.svg)](https://github.com/hyperium/tonic)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Build Status](https://img.shields.io/badge/Build-Passing-brightgreen.svg)](https://github.com/your-username/basic-grpc-service-rust)
+[![CI](https://github.com/soundphilosopher/basic-grpc-service-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/soundphilosopher/basic-grpc-service-rust/actions/workflows/ci.yml)
 [![gRPC](https://img.shields.io/badge/gRPC-Ready-ff69b4.svg)](https://grpc.io/)
 [![TLS](https://img.shields.io/badge/TLS-Enabled-success.svg)](https://en.wikipedia.org/wiki/Transport_Layer_Security)
 
