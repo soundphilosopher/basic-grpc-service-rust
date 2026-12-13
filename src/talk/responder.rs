@@ -29,7 +29,8 @@ fn lookup_response(input: &str) -> String {
             let response = random_element_from(responses);
             if response.contains("%s") {
                 if let Some(fragment) = captures.get(1) {
-                    let reflected = reflect(fragment.as_str());
+                    // a re-appended "?" (see `reply`) is not part of the fragment
+                    let reflected = reflect(fragment.as_str().trim_end_matches('?'));
                     return response.replace("%s", &reflected);
                 }
             } else {
@@ -41,13 +42,25 @@ fn lookup_response(input: &str) -> String {
     random_element_from(&DEFAULT_RESPONSES).to_string()
 }
 
+/// True if the input ends with `?`, ignoring trailing whitespace and other
+/// punctuation (`"why?!"` is a question).
+fn is_question(input: &str) -> bool {
+    input
+        .trim_end_matches(|c: char| c.is_whitespace() || (c.is_ascii_punctuation() && c != '?'))
+        .ends_with('?')
+}
+
 pub fn reply(input: &str) -> (String, bool) {
+    let question = is_question(input);
     let input = preprocess(input);
     if GOODBYE_INPUTS.contains(input.as_str()) {
-        (random_element_from(&GOODBYE_RESPONSES).to_string(), true)
-    } else {
-        (lookup_response(&input), false)
+        return (random_element_from(&GOODBYE_RESPONSES).to_string(), true);
     }
+
+    // `preprocess` strips the trailing "?"; put it back so question patterns
+    // like `(.*)\?` can match.
+    let text = if question { format!("{input}?") } else { input };
+    (lookup_response(&text), false)
 }
 
 pub fn get_intro_responses(name: &str) -> Vec<String> {
@@ -197,6 +210,77 @@ mod tests {
                 assert!(!answer.is_empty(), "{input:?} gave empty answer");
             }
         }
+    }
+
+    // ── reply: patterns with "i" (input is lowercased) ──────────────────────
+
+    #[test]
+    fn reply_matches_why_cant_i() {
+        let (answer, _) = reply("Why can't I sleep?");
+        assert_one_of(&answer, &candidates(r"why can'?t i ([^\?]*)\??", "sleep"));
+    }
+
+    #[test]
+    fn reply_matches_i_think() {
+        let (answer, _) = reply("I think rust is great");
+        assert_one_of(&answer, &candidates(r"i think (.*)", "rust is great"));
+    }
+
+    #[test]
+    fn reply_matches_can_i() {
+        let (answer, _) = reply("Can I go home?");
+        assert_one_of(&answer, &candidates(r"can i ([^\?]*)\??", "go home"));
+    }
+
+    #[test]
+    fn no_pattern_contains_uppercase_letters() {
+        // `reply` lowercases input before matching, so uppercase can never match
+        for (re, _) in REGEX_RESPONSES.iter() {
+            assert!(
+                !re.as_str().chars().any(|c| c.is_ascii_uppercase()),
+                "pattern {:?} can never match lowercased input",
+                re.as_str()
+            );
+        }
+    }
+
+    // ── reply: questions ────────────────────────────────────────────────────
+
+    #[test]
+    fn is_question_ignores_trailing_whitespace_and_other_punctuation() {
+        assert!(is_question("Really?"));
+        assert!(is_question("why?!  "));
+        assert!(is_question("?"));
+        assert!(!is_question("Really."));
+        assert!(!is_question("what? no"));
+        assert!(!is_question(""));
+    }
+
+    #[test]
+    fn reply_unmatched_question_uses_question_responses() {
+        let (answer, is_goodbye) = reply("Bananas?");
+        assert!(!is_goodbye);
+        assert_one_of(&answer, &candidates(r"(.*)\?", ""));
+    }
+
+    #[test]
+    fn reply_unmatched_statement_still_uses_defaults() {
+        let (answer, _) = reply("Bananas.");
+        assert!(DEFAULT_RESPONSES.contains(&answer.as_str()), "{answer:?}");
+    }
+
+    #[test]
+    fn reply_question_mark_is_not_part_of_fragment() {
+        let (answer, _) = reply("I need help?");
+        assert_one_of(&answer, &candidates("i need (.*)", "help"));
+        let (answer, _) = reply("Are you real?");
+        assert_one_of(&answer, &candidates(r"are you ([^\?]*)\??", "real"));
+    }
+
+    #[test]
+    fn reply_goodbye_as_question_still_ends_talk() {
+        let (_, is_goodbye) = reply("bye?");
+        assert!(is_goodbye);
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────
