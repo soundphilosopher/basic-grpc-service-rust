@@ -6,3 +6,11 @@
 # already existing elements were commented out
 
 #/target
+
+# mkdocs
+/site
+/docs/api
+
+# TLS certs are generated locally (mise run certs), never committed
+/certs/*
+!/certs/.gitkeep

@@ -1,0 +1,141 @@
+# mise.toml — toolchain + task runner for basic-grpc-service-rust
+#
+#   mise install          # install every tool below
+#   mise run setup        # tools + certs + first build
+#   mise run run          # start the gRPC server (TLS on $GRPC_ADDR)
+#   mise run grpc:hello   # call a single RPC with grpcurl (server must be running)
+#   mise run test         # cargo tests + full grpcurl e2e (starts/stops its own server)
+#   mise tasks            # list everything
+
+[tools]
+rust = { version = "stable", components = "rustfmt,clippy" } # edition 2024 → >= 1.85
+protoc = "37.0"                                    # needed by tonic-prost-build in build.rs
+buf = "1.76.0"                                     # lint / format / breaking / generate docs
+grpcurl = "1.9.4"                                  # manual + e2e testing over reflection
+mkcert = "1.4.4"                                   # local TLS CA + server cert
+jq = "1.8.2"                                       # assertions in e2e
+"github:pseudomuto/protoc-gen-doc" = "1.5.1"       # buf plugin: proto → markdown for mkdocs
+python = "3.14"
+uv = "latest"                                      # used by mise to install pipx tools
+"pipx:mkdocs" = { version = "1.6.1", uvx_args = "--with mkdocs-material" }
+
+[env]
+GRPC_ADDR = "127.0.0.1:50443"
+GRPC_SERVICE = "basic.v1.BasicService"
+NO_MKDOCS_2_WARNING = "1"
+# Trust the local mkcert CA instead of using -insecure
+GRPCURL_FLAGS = "-cacert {{ env.HOME }}/.local/share/mkcert/rootCA.pem"
+
+[settings]
+pipx.uvx = true
+
+# ─── setup ────────────────────────────────────────────────────────────────────
+
+[tasks.setup]
+description = "Install tools, create TLS certs, build once"
+run = ["mise install", "mise run certs", "mise run build"]
+
+[tasks.certs]
+description = "Install the mkcert CA and create certs/local.{crt,key} (skips if present)"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+mkcert -install
+if [[ -f certs/local.crt && -f certs/local.key && -z "${FORCE:-}" ]]; then
+  echo "certs exist (FORCE=1 mise run certs to regenerate)"; exit 0
+fi
+mkcert -cert-file certs/local.crt -key-file certs/local.key localhost 127.0.0.1 ::1
+"""
+
+# ─── protobuf (buf) ───────────────────────────────────────────────────────────
+
+[tasks."proto:lint"]
+description = "Lint .proto files"
+run = "buf lint"
+
+[tasks."proto:format"]
+description = "Format .proto files in place"
+run = "buf format -w"
+
+[tasks."proto:breaking"]
+description = "Check for breaking proto changes against main"
+run = "buf breaking --against '.git#branch=main'"
+
+# ─── rust ─────────────────────────────────────────────────────────────────────
+
+[tasks.build]
+description = "Build (build.rs regenerates src/sdk from proto/)"
+sources = ["build.rs", "Cargo.toml", "proto/**/*.proto", "src/**/*.rs"]
+run = "cargo build"
+
+[tasks.check]
+description = "fmt + clippy + buf lint"
+run = ["cargo fmt --check", "cargo clippy --all-targets -- -D warnings", "buf lint"]
+
+[tasks.run]
+description = "Run the gRPC server on $GRPC_ADDR"
+depends = ["certs"]
+run = "cargo run"
+
+# ─── grpcurl: single RPCs (server must be running: `mise run run`) ────────────
+
+[tasks."grpc:list"]
+description = "List services and describe BasicService via reflection"
+run = [
+  "grpcurl $GRPCURL_FLAGS $GRPC_ADDR list",
+  "grpcurl $GRPCURL_FLAGS $GRPC_ADDR describe $GRPC_SERVICE",
+]
+
+[tasks."grpc:hello"]
+description = "Unary: Hello (usage: mise run grpc:hello [name])"
+usage = 'arg "[name]" default="World"'
+run = """grpcurl $GRPCURL_FLAGS -d "{\\"message\\": \\"$usage_name\\"}" $GRPC_ADDR $GRPC_SERVICE/Hello"""
+
+[tasks."grpc:talk"]
+description = "Bidi stream: Talk"
+run = """
+grpcurl $GRPCURL_FLAGS -d @ $GRPC_ADDR $GRPC_SERVICE/Talk <<'EOM'
+{"message": "Hello"}
+{"message": "I feel curious about gRPC"}
+{"message": "Goodbye"}
+EOM
+"""
+
+[tasks."grpc:background"]
+description = "Server stream: Background (usage: mise run grpc:background [processes])"
+usage = 'arg "[processes]" default="3"'
+run = """grpcurl $GRPCURL_FLAGS -d "{\\"processes\\": $usage_processes}" $GRPC_ADDR $GRPC_SERVICE/Background"""
+
+# ─── tests ────────────────────────────────────────────────────────────────────
+
+[tasks."test:unit"]
+description = "cargo test"
+run = "cargo test"
+
+[tasks."test:e2e"]
+description = "Start server, exercise every RPC via grpcurl with assertions, stop server"
+depends = ["build", "certs"]
+run = "bash scripts/e2e.sh"
+
+[tasks.test]
+description = "Unit + e2e"
+depends = ["test:unit"]
+run = "mise run test:e2e"
+
+# ─── docs (buf + protoc-gen-doc → mkdocs) ─────────────────────────────────────
+
+[tasks."docs:generate"]
+description = "Generate API reference markdown from proto/ into docs/api/"
+sources = ["proto/**/*.proto", "buf.gen.yaml"]
+outputs = ["docs/api/index.md"]
+run = "buf generate"
+
+[tasks."docs:serve"]
+description = "Serve docs at http://127.0.0.1:8000"
+depends = ["docs:generate"]
+run = "mkdocs serve"
+
+[tasks."docs:build"]
+description = "Build static docs into site/"
+depends = ["docs:generate"]
+run = "mkdocs build --strict"

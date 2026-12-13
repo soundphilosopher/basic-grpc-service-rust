@@ -66,7 +66,7 @@ lazy_static! {
             ]
         ),
         (
-            Regex::new(r"why can'?t I ([^\?]*)\??").unwrap(),
+            Regex::new(r"why can'?t i ([^\?]*)\??").unwrap(),
             vec![
                 "Do you think you should be able to %s?",
                 "If you could %s, what would you do?",
@@ -181,7 +181,7 @@ lazy_static! {
             ]
         ),
         (
-            Regex::new(r"I think (.*)").unwrap(),
+            Regex::new(r"i think (.*)").unwrap(),
             vec![
                 "Do you doubt %s?",
                 "Do you really think so?",
@@ -238,7 +238,7 @@ lazy_static! {
             vec!["Tell me more about your dream."]
         ),
         (
-            Regex::new(r"can I ([^\?]*)\??").unwrap(),
+            Regex::new(r"can i ([^\?]*)\??").unwrap(),
             vec![
                 "Perhaps you don't want to %s.",
                 "Do you want to be able to %s?",

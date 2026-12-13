@@ -1,6 +1,6 @@
 pub mod globals;
-pub mod talk;
+pub mod responder;
 pub mod types;
 
-pub use talk::{get_intro_responses, reply};
+pub use responder::{get_intro_responses, reply};
 pub use types::Talk;

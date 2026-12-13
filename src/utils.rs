@@ -64,7 +64,7 @@ impl StateManager {
             .lock()
             .unwrap()
             .get(hash)
-            .map_or(false, |errs| !errs.is_empty())
+            .is_some_and(|errs| !errs.is_empty())
     }
 
     pub fn get_errors(&self, hash: &str) -> Vec<String> {
@@ -88,7 +88,7 @@ impl StateManager {
 }
 
 pub fn random_protocol() -> String {
-    let protocols = vec!["rest", "rpc", "grpc", "ws"];
+    let protocols = ["rest", "rpc", "grpc", "ws"];
     let mut rng = rand::rng();
     protocols[rng.random_range(0..protocols.len())].to_string()
 }

@@ -1,9 +1,9 @@
 # 🚀 Basic gRPC Service in Rust
 
-[![Rust](https://img.shields.io/badge/Rust-1.70+-orange.svg)](https://www.rust-lang.org/)
+[![Rust](https://img.shields.io/badge/Rust-1.85+-orange.svg)](https://www.rust-lang.org/)
 [![Tonic](https://img.shields.io/badge/Tonic-0.14.0-blue.svg)](https://github.com/hyperium/tonic)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Build Status](https://img.shields.io/badge/Build-Passing-brightgreen.svg)](https://github.com/your-username/basic-grpc-service-rust)
+[![CI](https://github.com/soundphilosopher/basic-grpc-service-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/soundphilosopher/basic-grpc-service-rust/actions/workflows/ci.yml)
 [![gRPC](https://img.shields.io/badge/gRPC-Ready-ff69b4.svg)](https://grpc.io/)
 [![TLS](https://img.shields.io/badge/TLS-Enabled-success.svg)](https://en.wikipedia.org/wiki/Transport_Layer_Security)
 
@@ -30,16 +30,54 @@ A lightning-fast, production-ready gRPC service built with Rust that showcases t
 - **TLS**: [Rustls](https://github.com/rustls/rustls) with Ring crypto provider
 - **Code Generation**: [tonic-prost-build](https://docs.rs/tonic-prost-build) - Build-time code generation
 - **Certificates**: [mkcert](https://github.com/FiloSottile/mkcert) - Local certificate authority
+- **Events**: [CloudEvents](https://cloudevents.io/) protobuf format as the response envelope
+- **Toolchain**: [mise](https://mise.jdx.dev/) - pins every tool and runs all tasks
+- **Protobuf tooling**: [buf](https://buf.build/) - lint, format, breaking-change checks, docs generation
+- **Testing**: [grpcurl](https://github.com/fullstorydev/grpcurl) + [jq](https://jqlang.org/) - manual calls and e2e suite
+- **Docs**: [MkDocs Material](https://squidfunk.github.io/mkdocs-material/) + [protoc-gen-doc](https://github.com/pseudomuto/protoc-gen-doc)
 
 ## 📋 Prerequisites
 
-Before you embark on this gRPC adventure, make sure you have:
+The only thing you need is [mise](https://mise.jdx.dev/getting-started.html). It installs
+everything else at the versions pinned in `mise.toml`:
 
-- **Rust** (>= 1.70.0) - [Install Rust](https://rustup.rs/)
-- **mkcert** - For generating local certificates
-- **Protocol Buffers** (optional, for manual proto compilation)
+| Tool | Why |
+|------|-----|
+| rust (stable, edition 2024 → >= 1.85) + rustfmt, clippy | Build and lint the service |
+| protoc | Used by `tonic-prost-build` in `build.rs` |
+| buf | Lint/format/breaking checks, API doc generation |
+| mkcert | Local CA + TLS certificate for `127.0.0.1` |
+| grpcurl, jq | Manual calls and the e2e suite |
+| protoc-gen-doc, mkdocs (+ material) | Documentation site |
 
-## 🚀 Quick Start
+## ⚡ Quick Start with mise
+
+All tools (rust, protoc, buf, grpcurl, mkcert, jq, protoc-gen-doc, mkdocs) are pinned in `mise.toml`:
+
+```bash
+mise install              # install the toolchain
+mise run setup            # + TLS certs + first build
+mise run run              # start the server on 127.0.0.1:50443
+mise run grpc:hello Bob   # call an RPC (also grpc:list, grpc:talk, grpc:background 5)
+mise run test             # cargo test + grpcurl end-to-end suite (scripts/e2e.sh)
+mise run docs:serve       # API docs (buf + protoc-gen-doc) via mkdocs
+mise tasks                # everything else (proto:lint, proto:breaking, check, ...)
+```
+
+Task overview:
+
+| Task | Description |
+|------|-------------|
+| `setup` | Install tools, create TLS certs, build once |
+| `certs` | Install the mkcert CA, create `certs/local.{crt,key}` (`FORCE=1` to regenerate) |
+| `build` / `run` | Build (regenerates `src/sdk/`), run the server |
+| `check` | `cargo fmt --check` + `cargo clippy` + `buf lint` |
+| `proto:lint` / `proto:format` / `proto:breaking` | buf checks for `proto/` |
+| `grpc:list` / `grpc:hello` / `grpc:talk` / `grpc:background` | Single grpcurl calls (server must be running) |
+| `test:unit` / `test:e2e` / `test` | cargo test, grpcurl e2e suite, both |
+| `docs:generate` / `docs:serve` / `docs:build` | API reference + mkdocs site |
+
+## 🚀 Quick Start (manual)
 
 ### 1. Clone & Setup
 ```bash
@@ -49,10 +87,6 @@ cd basic-grpc-service-rust
 
 ### 2. Generate Local Certificates
 ```bash
-# Install mkcert if you haven't already
-# macOS: brew install mkcert
-# Ubuntu: sudo apt install libnss3-tools && curl -s https://api.github.com/repos/FiloSottile/mkcert/releases/latest | grep browser_download_url | grep linux-amd64 | cut -d '"' -f 4 | wget -qi - && chmod +x mkcert-v*-linux-amd64 && sudo cp mkcert-v*-linux-amd64 /usr/local/bin/mkcert
-
 # Create local CA
 mkcert -install
 
@@ -103,43 +137,71 @@ rpc Background(BackgroundRequest) returns (stream BackgroundResponse);
 
 ### Testing with grpcurl
 
-```bash
-# Test Hello endpoint
-grpcurl -d '{"message": "World"}' 127.0.0.1:50443 basic.v1.BasicService/Hello
+The server exposes gRPC reflection, so grpcurl needs no `.proto` files. TLS is verified
+against the local mkcert CA (`$GRPCURL_FLAGS` in `mise.toml`).
 
-# Test Talk endpoint
-cat <<EOM | grpcurl -d @ 127.0.0.1:50443 basic.v1.BasicService/Talk
-{
-  "message": "Hello"
-}
-{
-  "message": "How are you?"
-}
-{
-  "message": "Goodbye"
-}
+With the server running (`mise run run`), in a second terminal:
+
+```bash
+mise run grpc:list            # list services + describe BasicService
+mise run grpc:hello Alice     # unary
+mise run grpc:talk            # bidirectional stream (3 messages)
+mise run grpc:background 5    # server stream with 5 background workers
+```
+
+Or call grpcurl directly:
+
+```bash
+CA="-cacert $(mkcert -CAROOT)/rootCA.pem"
+
+grpcurl $CA -d '{"message": "World"}' 127.0.0.1:50443 basic.v1.BasicService/Hello
+
+cat <<EOM | grpcurl $CA -d @ 127.0.0.1:50443 basic.v1.BasicService/Talk
+{"message": "Hello"}
+{"message": "How are you?"}
+{"message": "Goodbye"}
 EOM
 
-# Test Background processing (start 5 processes)
-grpcurl -d '{"processes": 5}' 127.0.0.1:50443 basic.v1.BasicService/Background
+grpcurl $CA -d '{"processes": 5}' 127.0.0.1:50443 basic.v1.BasicService/Background
 ```
+
+### End-to-end tests
+
+```bash
+mise run test:e2e   # build, start a server, assert every RPC, stop it
+mise run test       # cargo test + e2e
+```
+
+`scripts/e2e.sh` asserts with jq:
+
+- **Reflection**: `BasicService` and its `Hello`, `Talk`, `Background` methods are listed
+- **Hello**: greeting text and CloudEvent envelope (`specVersion`, `type`, UUID `id`)
+- **Talk**: one non-empty answer per message sent
+- **Background**: `STATE_PROCESS` → one update per worker → `STATE_COMPLETE` with all results
+- **Errors**: unknown request fields are rejected
 
 ## 🏗️ Project Structure
 
 ```
 basic-grpc-service-rust/
-├── 📁 proto/                  # Protocol Buffer definitions
-│   ├── basic/v1/basic.proto  # Main service definition
-│   └── basic/service/v1/     # Message definitions
+├── 📁 proto/                       # Protocol Buffer definitions
+│   ├── basic/v1/basic.proto        # Service definition
+│   ├── basic/service/v1/           # Message definitions
+│   └── io/cloudevents/v1/          # Vendored CloudEvents spec
 ├── 📁 src/
-│   ├── 📁 sdk/               # 🤖 Auto-generated gRPC code
-│   ├── 📁 talk/              # Conversation logic
-│   ├── main.rs               # 🚀 Server entrypoint
-│   ├── lib.rs                # Library exports
-│   └── utils.rs              # Utility functions
-├── 📁 certs/                 # 🔐 TLS certificates
-├── build.rs                  # 🔧 Build-time code generation
-└── Cargo.toml                # 📦 Dependencies
+│   ├── 📁 sdk/                     # 🤖 Auto-generated gRPC code
+│   ├── 📁 talk/                    # Conversation logic (responder, globals, types)
+│   ├── main.rs                     # 🚀 Server entrypoint
+│   ├── lib.rs                      # Library exports
+│   └── utils.rs                    # Utility functions
+├── 📁 certs/                       # 🔐 TLS certs, generated by `mise run certs` (gitignored)
+├── 📁 docs/                        # 📚 MkDocs pages (docs/api is generated)
+├── 📁 scripts/e2e.sh               # 🧪 grpcurl end-to-end suite
+├── build.rs                        # 🔧 Build-time code generation
+├── buf.yaml / buf.gen.yaml         # buf lint/breaking config + doc generation
+├── mkdocs.yml                      # Docs site config
+├── mise.toml                       # 🧰 Toolchain + tasks
+└── Cargo.toml                      # 📦 Dependencies
 ```
 
 ## 🔧 Build Process
@@ -168,12 +230,22 @@ tonic_prost_build::configure()
 
 ## 🧪 Development
 
+### Workflow
+
+```bash
+mise run check          # rustfmt + clippy (warning-free) + buf lint
+mise run proto:breaking # did a proto change break the API vs. main?
+mise run test           # unit + e2e
+mise run docs:serve     # preview docs at http://127.0.0.1:8000
+```
+
 ### Adding New Services
 
-1. Define your service in a `.proto` file under `proto/`
+1. Define your service in a `.proto` file under `proto/` (`mise run proto:lint`)
 2. Update `build.rs` to include your new proto file
 3. Implement the generated service trait
 4. Register the service in `main.rs`
+5. Add grpcurl assertions to `scripts/e2e.sh`
 
 ### Code Generation
 
@@ -207,8 +279,10 @@ We welcome contributions! Here's how you can help:
 - [x] Implement util functions
 - [x] Add comprehensive README
 - [x] Add LICENSE file
-- [ ] Add unit tests
-- [ ] Add integration tests
+- [x] Add unit tests (talk responder)
+- [x] Add integration tests (grpcurl e2e suite)
+- [x] Add mise toolchain + tasks
+- [x] Add buf lint + MkDocs documentation
 - [ ] Add Docker support
 - [ ] Add health check endpoint
 - [ ] Add metrics and observability
