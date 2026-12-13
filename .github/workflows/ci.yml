@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check-and-test:
+    name: mise check + test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # Installs every tool pinned in mise.toml (cached between runs)
+      - uses: jdx/mise-action@v5
+        with:
+          cache: true
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check (rustfmt, clippy, buf lint)
+        run: mise run check
+
+      # The committed cert is signed by a developer's local mkcert CA, so
+      # create a CA on the runner and re-issue the cert for grpcurl to trust.
+      - name: Generate TLS certs
+        run: FORCE=1 mise run certs
+
+      - name: Test (unit + grpcurl e2e)
+        run: mise run test
