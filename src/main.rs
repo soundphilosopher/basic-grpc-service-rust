@@ -84,7 +84,7 @@ impl BasicService for BasicServiceV1 {
                 match req {
                     Ok(talk_req) => {
                         let (answer, _) = talk::reply(&talk_req.message);
-                        let response = TalkResponse { answer: answer };
+                        let response = TalkResponse { answer };
                         if tx.send(Ok(response)).await.is_err() {
                             break;
                         }
@@ -152,9 +152,10 @@ impl BasicService for BasicServiceV1 {
             };
 
             // Send an initial "started" event if you want (optional)
-            if let Err(_) = tx_out
+            if tx_out
                 .send(Ok(utils::create_background_response(&event)))
                 .await
+                .is_err()
             {
                 return; // client disconnected
             }
@@ -208,7 +209,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     info!("Starting gRPC server on {}", addr);
     Server::builder()
         .tls_config(tls_config)?
-        .add_service(BasicServiceServer::new(BasicServiceV1::default()))
+        .add_service(BasicServiceServer::new(BasicServiceV1))
         .add_service(reflection_service_v1)
         .add_service(reflection_service_v1_alpha)
         .serve_with_shutdown(addr, async {
