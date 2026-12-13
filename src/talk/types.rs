@@ -1,5 +1,8 @@
+/// Replies to an input with `(answer, is_goodbye)`.
+pub type ReplyFn = dyn Fn(&str) -> (String, bool) + Send + Sync;
+
 pub struct Talk {
-    pub reply_fn: Box<dyn Fn(&str) -> (String, bool) + Send + Sync>,
+    pub reply_fn: Box<ReplyFn>,
 }
 
 impl Talk {
